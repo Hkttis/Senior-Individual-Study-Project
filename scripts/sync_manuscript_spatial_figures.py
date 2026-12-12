@@ -6,10 +6,17 @@ import argparse
 import csv
 import hashlib
 import json
+import sys
 from pathlib import Path
 from shutil import copy2
 from textwrap import fill
 from xml.etree import ElementTree as ET
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from library.country_display_names import COUNTRY_NAMES_PATH, load_country_display_names
 
 
 STEMS = (
@@ -19,8 +26,6 @@ STEMS = (
 FIGURES = tuple(f"{stem}.{ext}" for stem in STEMS for ext in ("png", "svg"))
 METADATA = "figure_1_spatial_comparison_metadata.json"
 INVARIANTS = ("figure_1_plotted_positions_y_up_sim.csv", "figure_1_bfgs_representative_selection.json")
-ROOT = Path(__file__).resolve().parents[1]
-NAMES_PATH = ROOT / "data" / "country_display_names_yu2006.csv"
 
 
 def sha256(path: Path) -> str:
@@ -42,10 +47,9 @@ def sync(source: Path, snapshot: Path, backup: Path, png_dirs: list[Path]) -> No
     for key in old.keys() - {"country_display_names", "source_sha256"}:
         if old[key] != new[key]:
             raise ValueError(f"Figure metadata changed unexpectedly: {key}")
-    if new["country_display_names"]["sha256"] != sha256(NAMES_PATH):
+    if new["country_display_names"]["sha256"] != sha256(COUNTRY_NAMES_PATH):
         raise ValueError("Figures were not generated with the current mapping.")
-    with NAMES_PATH.open(encoding="utf-8-sig", newline="") as file:
-        names = [row["english_name"] for row in csv.DictReader(file)]
+    names = load_country_display_names(COUNTRY_NAMES_PATH).values()
     parts = {part for name in names for part in fill(name, width=22, break_long_words=False).splitlines()}
     for stem in STEMS:
         svg = source / f"{stem}.svg"

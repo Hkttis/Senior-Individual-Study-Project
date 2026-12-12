@@ -7,7 +7,6 @@ rule as the progressive AS visualizations.
 
 from __future__ import annotations
 
-import csv
 import hashlib
 import json
 import sys
@@ -29,6 +28,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from library.config import FILE_PATHS, km2pix, refer_pos_sim
+from library.country_display_names import COUNTRY_NAMES_PATH, load_country_display_names
 from library.data_io import load_ini_data_from_csv, uploading_ground_truth
 from library.units import data_Li2sim
 from run_paper_script.ch5_ablation_progressive import _target_positions_sim
@@ -52,24 +52,6 @@ SELECTION_METRICS = (
     "E_direction_mae",
     "RMSE_test_km",
 )
-COUNTRY_NAMES_PATH = PROJECT_ROOT / "data" / "country_display_names_yu2006.csv"
-
-
-def _load_country_display_names(path: Path, vertices: list[str]) -> dict[str, str]:
-    """Load the model key and English spelling columns from the author's checklist."""
-    names = {}
-    with path.open(encoding="utf-8-sig", newline="") as file:
-        for row in csv.DictReader(file):
-            key = row["model_name"]
-            value = row["english_name"].strip()
-            if not key or not value or key in names:
-                raise ValueError(f"Empty or duplicate country display-name entry: {key!r}")
-            names[key] = value
-    if names.keys() != set(vertices):
-        missing = set(vertices) - names.keys()
-        extra = names.keys() - set(vertices)
-        raise ValueError(f"Country display names do not match model nodes: missing={sorted(missing)}, extra={sorted(extra)}")
-    return names
 
 
 def _sha256(path: Path) -> str:
@@ -246,7 +228,7 @@ def create_spatial_comparisons(
     outdir.mkdir(parents=True, exist_ok=True)
     graph, vertices, dni, edges, distance_data = load_ini_data_from_csv(FILE_PATHS)
     del graph, edges
-    display_names = _load_country_display_names(COUNTRY_NAMES_PATH, vertices)
+    display_names = load_country_display_names(COUNTRY_NAMES_PATH, vertices)
     display_labels = {key: fill(label, width=22, break_long_words=False) for key, label in display_names.items()}
     as_config_path = as_dir / "progressive_config.json"
     bfgs_config_path = bfgs_dir / "bfgs_experiment_config.json"
@@ -337,7 +319,7 @@ def create_spatial_comparisons(
         "error_map_extent_policy": "independent equal-aspect extent for topology readability",
         "coordinates": "formal y-up simulation coordinates; overlay errors reported in LCC kilometres",
         "country_display_names": {
-            "source": "data/country_display_names_yu2006.csv",
+            "source": COUNTRY_NAMES_PATH.relative_to(PROJECT_ROOT).as_posix(),
             "sha256": _sha256(COUNTRY_NAMES_PATH),
         },
         "source_sha256": {

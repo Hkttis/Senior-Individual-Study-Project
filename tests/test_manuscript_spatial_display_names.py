@@ -5,18 +5,20 @@ from matplotlib.colors import Normalize
 from matplotlib.font_manager import FontProperties
 
 from library.config import FILE_PATHS
-from library.data_io import load_ini_data_from_csv
-from scripts.create_manuscript_spatial_comparisons import (
+from library.country_display_names import (
+    CHINESE_COLUMN,
     COUNTRY_NAMES_PATH,
-    _keep_labels_left_of_colorbar,
-    _load_country_display_names,
+    ENGLISH_COLUMN,
+    load_country_display_names,
 )
+from library.data_io import load_ini_data_from_csv
+from scripts.create_manuscript_spatial_comparisons import _keep_labels_left_of_colorbar
 from scripts.create_section_6_5_visual_prototype import _draw_error_map, _draw_overlay
 
 
 def test_country_names_cover_formal_model_nodes():
     _, vertices, _, _, _ = load_ini_data_from_csv(FILE_PATHS)
-    names = _load_country_display_names(COUNTRY_NAMES_PATH, vertices)
+    names = load_country_display_names(COUNTRY_NAMES_PATH, vertices)
     assert len(names) == 35
     assert names["\u90fd\u8b77\u6cbb/\u70cf\u58d8"] == "Wulei"
     assert names["\u8eca\u5e2b\u524d"] == "Nearer Jushi"
@@ -30,9 +32,26 @@ def test_country_names_cover_formal_model_nodes():
 )
 def test_invalid_display_names_fail_instead_of_silently_falling_back(tmp_path, content, message):
     path = tmp_path / "names.csv"
-    path.write_text("model_name,english_name\n" + content, encoding="utf-8")
+    path.write_text(f"{CHINESE_COLUMN},{ENGLISH_COLUMN}\n" + content, encoding="utf-8-sig")
     with pytest.raises(ValueError, match=message):
-        _load_country_display_names(path, ["A", "B"])
+        load_country_display_names(path, ["A", "B"])
+
+
+def test_country_checklist_loads_bom_and_ignores_reference_columns(tmp_path):
+    path = tmp_path / "checklist.csv"
+    path.write_text(
+        f"{CHINESE_COLUMN},{ENGLISH_COLUMN},Printed Page,Notes\n"
+        "\u9ad8\u660c\u58c1,fortress of Gaochang,35,\"Fortress, not a country\"\n",
+        encoding="utf-8-sig",
+    )
+    assert load_country_display_names(path) == {"\u9ad8\u660c\u58c1": "fortress of Gaochang"}
+
+
+def test_country_checklist_rejects_missing_source_columns(tmp_path):
+    path = tmp_path / "checklist.csv"
+    path.write_text(f"{CHINESE_COLUMN},Translation\nA,Alpha\n", encoding="utf-8-sig")
+    with pytest.raises(ValueError, match="missing required columns"):
+        load_country_display_names(path)
 
 
 def test_translation_changes_annotations_but_not_overlay_or_error_map_geometry():
